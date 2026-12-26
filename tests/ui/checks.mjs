@@ -1105,6 +1105,51 @@ const CHECKS = [
         },
     },
     {
+        issue: 537, name: 'Viewfinder: Wider shows the sky turned as Actual does, its corners filled, and turning the camera keeps a dragged frame on its place',
+        async run(page) {
+            await openViewfinder(page, 'M 42');
+            await page.waitForFunction(() => FOVCanvas.dssImage, null, { timeout: DSS_MS });
+            await page.fill('#fov-rotation-input', '-161');
+            // The frame's sky on a coarse grid, less its mean: Actual's canvas, or the middle third of Wider's
+            const sky = third => page.evaluate(third => {
+                const { canvas } = FOVCanvas;
+                const [w, h] = third ? [canvas.width / 3, canvas.height / 3] : [canvas.width, canvas.height];
+                const small = Object.assign(document.createElement('canvas'), { width: 24, height: 16 }).getContext('2d');
+                small.drawImage(canvas, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h, 0, 0, 24, 16);
+                const data = small.getImageData(0, 0, 24, 16).data;
+                const light = Array.from({ length: 384 }, (_, i) => data[4 * i] + data[4 * i + 1] + data[4 * i + 2]);
+                const mean = light.reduce((sum, v) => sum + v) / light.length;
+                return light.map(v => v - mean);
+            }, third);
+            const alike = (a, b) => {
+                const dot = (p, q) => p.reduce((sum, v, i) => sum + v * q[i], 0);
+                return dot(a, b) / Math.sqrt(dot(a, a) * dot(b, b));
+            };
+            const actual = await sky(false);
+            await page.click('#fov-mode-toggle [data-mode="larger"]');
+            await page.waitForFunction(() => FOVCanvas.largeImage, null, { timeout: DSS_MS });
+            const wider = await sky(true);
+            assert.ok(alike(actual, wider) > 0.8, `the same way up: ${alike(actual, wider)}`);
+            assert.ok(alike(actual, [...wider].reverse()) < alike(actual, wider));
+            const corner = await page.evaluate(() => Math.max(...FOVCanvas.ctx.getImageData(2, 2, 40, 40).data.filter((_, i) => i % 4 < 3)));
+            assert.ok(corner > 0, 'the corner has sky');
+
+            const center = () => page.textContent('#fov-center-coords');
+            await page.locator('#fov-canvas').scrollIntoViewIfNeeded();
+            const box = await page.locator('#fov-canvas').boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 - 40, { steps: 4 });
+            await page.mouse.up();
+            const dragged = await center();
+            await page.fill('#fov-rotation-input', '30');
+            assert.strictEqual(await center(), dragged, 'turning keeps the frame\'s center');
+            await page.click('#fov-mode-toggle [data-mode="actual"]');
+            assert.strictEqual(await center(), dragged);
+            assert.strictEqual(await page.inputValue('#fov-rotation-input'), '30');
+        },
+    },
+    {
         issue: 469, name: 'Viewfinder: a frame dragged in Wider is the box in the 15° field, which drags with the mouse, and turning the field off opens on it',
         async run(page) {
             await openViewfinder(page, 'M 42');

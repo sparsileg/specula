@@ -60,12 +60,26 @@ const FOVCanvas = {
     },
 
     /**
-     * Draw the Wider mode sky image over the whole canvas
+     * The sky's turn on the canvas: the camera's, the other way
+     * @returns {number} radians, 0 = north up
+     */
+    skyAngle() {
+        return -(this.dragBoxAngle || 0) * Math.PI / 180;
+    },
+
+    /**
+     * Draw the Wider mode sky image, turned as Actual's is (Issue #537). It's
+     * a square covering the view's diagonal, so it fills the view at any angle
      * @param {HTMLImageElement} img - Image to draw as background
      */
     renderBackground(img) {
         if (!this.ctx || !img) return;
-        this.ctx.drawImage(img, 0, 0, this.width, this.height);
+        const side = Math.hypot(this.width, this.height);
+        this.ctx.save();
+        this.ctx.translate(this.width / 2, this.height / 2);
+        this.ctx.rotate(this.skyAngle());
+        this.ctx.drawImage(img, -side / 2, -side / 2, side, side);
+        this.ctx.restore();
     },
 
     /**
@@ -162,12 +176,11 @@ const FOVCanvas = {
 
         const width = this.width;
         const height = this.height;
-        const skyAngle = -(this.dragBoxAngle || 0) * Math.PI / 180;
         const scale = width / fovData.tanWidthArcmin;     // pixels per arcminute of the tangent plane
 
         this.ctx.save();
         this.ctx.translate(width / 2, height / 2);
-        this.ctx.rotate(skyAngle);
+        this.ctx.rotate(this.skyAngle());
 
         // The sky image is a square covering the frame's diagonal, so it
         // fills the frame at any angle
@@ -189,11 +202,11 @@ const FOVCanvas = {
         // Square to the view, since the camera turns both
         const box = wideField ? this.dragBox : null;
         const center = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x: width / 2, y: height / 2 };
-        if (box) this.strokeDragBox(center.x, center.y, 0);
+        if (box) this.strokeDragBox();
         this.drawAnnotations(annotations, scale);
         this.drawFOVBorder(width, height);
-        if (this.showCrosshair) this.drawCrosshair(center.x, center.y, 0);
-        this.drawNorthMarker(skyAngle);
+        if (this.showCrosshair) this.drawCrosshair(center.x, center.y);
+        this.drawNorthMarker();
     },
 
     /**
@@ -480,18 +493,15 @@ const FOVCanvas = {
 
     /**
      * Draw the crosshair, in the markers' blend: at the canvas center in
-     * Actual, at the drag box's center in the 15° field, and turned with it
-     * in Wider (Issue #433)
+     * Actual, at the drag box's center in Wider and the 15° field (Issue #433)
      * @param {number} cx - Center X in canvas pixels
      * @param {number} cy - Center Y in canvas pixels
-     * @param {number} angle - Rotation in radians
      */
-    drawCrosshair(cx, cy, angle) {
+    drawCrosshair(cx, cy) {
         const armLen = APP_CONFIG.FOV_CROSSHAIR_ARM_PX;
         const gapLen = APP_CONFIG.FOV_CROSSHAIR_GAP_PX;
         this.ctx.save();
         this.ctx.translate(cx, cy);
-        this.ctx.rotate(angle);
         this.ctx.globalCompositeOperation = this.colors.markerBlend;
         this.ctx.strokeStyle = this.colors.marker;
         this.ctx.lineWidth = 2;
@@ -514,9 +524,9 @@ const FOVCanvas = {
 
     /**
      * Draw the N marker just inside the frame edge, in the direction of north
-     * @param {number} skyAngle - Sky rotation in radians, 0 = north up
      */
-    drawNorthMarker(skyAngle) {
+    drawNorthMarker() {
+        const skyAngle = this.skyAngle();
         const inset = APP_CONFIG.FOV_NORTH_MARKER_INSET_PX;
         const ux = Math.sin(skyAngle);
         const uy = -Math.cos(skyAngle);
@@ -588,71 +598,65 @@ const FOVCanvas = {
     },
 
     /**
-     * Draw draggable FOV box with crosshair for larger mode
+     * Draw draggable FOV box with crosshair for larger mode, square to the
+     * view, since the camera turns both (Issue #537)
      */
     drawDragBox() {
         if (!this.dragBox) return;
         const { x, y, width, height } = this.dragBox;
-        const cx = x + width / 2;
-        const cy = y + height / 2;
-        const angle = (this.dragBoxAngle || 0) * Math.PI / 180;
 
         // Semi-transparent overlay outside the box: the canvas with the
-        // rotated box punched out by the even-odd fill rule
+        // box punched out by the even-odd fill rule
         this.ctx.save();
         this.ctx.fillStyle = this.colors.widerShade;
         this.ctx.beginPath();
         this.ctx.rect(0, 0, this.width, this.height);
-        this.ctx.save();
-        this.ctx.translate(cx, cy);
-        this.ctx.rotate(angle);
-        this.ctx.rect(-width / 2, -height / 2, width, height);
-        this.ctx.restore();
+        this.ctx.rect(x, y, width, height);
         this.ctx.fill('evenodd');
         this.ctx.restore();
 
-        this.strokeDragBox(cx, cy, angle);
-        if (this.showCrosshair) this.drawCrosshair(cx, cy, angle);
+        this.strokeDragBox();
+        if (this.showCrosshair) this.drawCrosshair(x + width / 2, y + height / 2);
     },
 
     /**
-     * The drag box's dashed border, rotated around its center, in the
-     * markers' blend
+     * The drag box's dashed border, in the markers' blend
      */
-    strokeDragBox(cx, cy, angle) {
-        const { width, height } = this.dragBox;
+    strokeDragBox() {
+        const { x, y, width, height } = this.dragBox;
         this.ctx.save();
-        this.ctx.translate(cx, cy);
-        this.ctx.rotate(angle);
         this.ctx.globalCompositeOperation = this.colors.markerBlend;
         this.ctx.strokeStyle = this.colors.marker;
         this.ctx.lineWidth = 2;
         this.ctx.setLineDash([6, 3]);
-        this.ctx.strokeRect(-width / 2, -height / 2, width, height);
+        this.ctx.strokeRect(x, y, width, height);
         this.ctx.setLineDash([]);
         this.ctx.restore();
     },
 
     /**
-     * Put the drag box where the real frame is in the 15° field, at its size
-     * there (Issue #469)
+     * Put the drag box where the real frame is in the 15° field (Issue #469)
+     * or Wider (Issue #537), at its size there
      * @param {{frameX: number, frameY: number}|null} place - its center's
      *   offset from the field's, in arcminutes; no box with none, or with
      *   the frame on the far side of the sky
      * @param {Object} frame - the real frame's FOV data
-     * @param {Object} field - the 15° field's
+     * @param {Object} field - the view's
      */
     placeDragBox(place, frame, field) {
         if (!place || !Number.isFinite(place.frameX)) {
             this.dragBox = null;
             return;
         }
-        const scale = this.width / field.tanWidthArcmin;
-        const width = frame.tanWidthArcmin * scale;
-        const height = frame.tanHeightArcmin * scale;
+        // Each way by its own scale, as dragBoxCenter reads it: the canvas's
+        // height is in whole pixels, so they differ a little
+        const scaleX = this.width / field.tanWidthArcmin;
+        const scaleY = this.height / field.tanHeightArcmin;
+        const width = frame.tanWidthArcmin * scaleX;
+        const height = frame.tanHeightArcmin * scaleY;
         this.dragBox = {
-            x: this.width / 2 + place.frameX * scale - width / 2,
-            y: this.height / 2 + place.frameY * scale - height / 2,
+            x: this.width / 2 + place.frameX * scaleX - width / 2,
+            y: this.height / 2 + place.frameY * scaleY - height / 2,
             width,
             height
         };
@@ -673,6 +677,14 @@ const FOVCanvas = {
             width: boxW,
             height: boxH
         };
+    },
+
+    /** Whether the drag box's center is on the canvas, where a drag keeps it */
+    dragBoxInView() {
+        if (!this.dragBox) return false;
+        const cx = this.dragBox.x + this.dragBox.width / 2;
+        const cy = this.dragBox.y + this.dragBox.height / 2;
+        return cx >= 0 && cx <= this.width && cy >= 0 && cy <= this.height;
     },
 
     /**

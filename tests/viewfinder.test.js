@@ -533,6 +533,46 @@ test('Without the DSS image, Wider follows a moving target from night to night u
     }
 });
 
+test('Turning the camera in Wider keeps a dragged frame on its place in the sky, and opens Wider around it when that goes off the canvas (Issue #537)', () => {
+    context.document = stubDocument();
+    context.FOVHips = FOVHipsReal;
+    const frame = { tanWidthArcmin: 60, tanHeightArcmin: 40 };
+    const saved = { view: { ...FOVView }, width: FOVCanvas.width, height: FOVCanvas.height, dragBox: FOVCanvas.dragBox,
+        angle: FOVCanvas.dragBoxAngle, setup: FOVCanvas.setupDragListeners };
+    let opened = 0;
+    Object.assign(FOVCanvas, { width: 900, height: 600, dragBoxAngle: 0, setupDragListeners() {} });
+    Object.assign(FOVView, { largerMode: true, wideField: false, _offsetCenter: null, _frameDragged: false,
+        currentTarget: { ra: 5, dec: 60 }, redrawView() {}, calculate() { opened++; this.startWider(frame); } });
+    try {
+        FOVView.startWider(frame);
+        const middle = { ...FOVCanvas.dragBox };
+        FOVView.turnCamera(-161);
+        assert.deepStrictEqual({ ...FOVCanvas.dragBox }, middle, 'a frame not dragged stays in the middle');
+
+        // 100 px right at 0°; the camera at 90° turns the sky, and the frame, to 100 px up
+        FOVView.turnCamera(0);
+        FOVCanvas.dragBox.x += 100;
+        FOVView._boxDragged = true;
+        const spot = FOVView.dragBoxCenter(frame);
+        FOVView.turnCamera(90);
+        assert.ok(Math.abs(FOVCanvas.dragBox.x - middle.x) < 1e-6 && Math.abs(FOVCanvas.dragBox.y - (middle.y - 100)) < 1e-6);
+        for (let deg = 91; deg <= 180; deg++) FOVView.turnCamera(deg);
+        assert.ok(separationArcmin(FOVView.dragBoxCenter(frame), spot) < 0.01, 'on the same sky');
+        assert.strictEqual(opened, 0);
+
+        // 400 px to the side is off a canvas 600 px high once it's turned upright
+        FOVCanvas.dragBox.x = middle.x + 400;
+        const far = FOVView.dragBoxCenter(frame);
+        FOVView.turnCamera(90);
+        assert.strictEqual(opened, 1);
+        assert.deepStrictEqual({ ...FOVCanvas.dragBox }, middle);
+        assert.ok(separationArcmin(FOVView._widerCenter, far) < 0.01, 'Wider opens around the frame');
+    } finally {
+        Object.assign(FOVView, saved.view);
+        Object.assign(FOVCanvas, { width: saved.width, height: saved.height, dragBox: saved.dragBox, dragBoxAngle: saved.angle, setupDragListeners: saved.setup });
+    }
+});
+
 // Angular distance in arcminutes between two {raDeg, decDeg}
 const separationArcmin = (a, b) => {
     const r = Math.PI / 180;
@@ -668,7 +708,7 @@ test('Every overlay drawn over the sky takes its color and blend from the theme 
         FOVCanvas.clear();
         FOVCanvas.initDragBox();
         FOVCanvas.drawDragBox();
-        FOVCanvas.drawNorthMarker(0);
+        FOVCanvas.drawNorthMarker();
 
         assert.deepStrictEqual([...used].sort(), [...new Set(Object.values(theme))].sort());
     } finally {

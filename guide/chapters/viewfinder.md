@@ -268,8 +268,12 @@ its colors.
 ## Rotating the Camera
 
 **Rotate camera to:** turns the camera the way you'd turn it on the
-focuser. In Actual, the frame stays put and the sky turns inside it, as it
-would on the camera's screen; the N marker moves with the sky. Type an
+focuser. The frame stays upright and the sky turns, as it
+would on the camera's screen; the N marker moves with the sky. Actual, Wider
+and the 15° field all do this, so switching between them only zooms in or
+out. A frame you've dragged stays on its place in the sky as you turn: in
+Wider and the 15° field it moves across the view with the stars. If turning
+takes it out of the view in Wider, Wider opens again around it. Type an
 angle in degrees, or click ↺ and ↻ to turn the camera one degree at a time;
 hold a button down to keep turning. ↻ turns the camera clockwise, so the
 sky turns counterclockwise. With a button selected (Tab to it), Enter or
@@ -294,7 +298,7 @@ the canvas shows:
 - **Actual** shows your field, centered on the target, or on the center you
   chose in Wider or the 15° field.
 - **Wider** shows the sky three times as wide, centered on the same
-  center as Actual, with your field as a dashed frame you can drag with the
+  center as Actual and turned the same way, with your field as a dashed frame you can drag with the
   mouse, or with a finger on a touch screen. The pointer becomes a hand over the frame.
   The **Center:** coordinates beside the view follow the frame as you drag.
   You can drag it while the sky image is still downloading, or with **DSS
@@ -336,7 +340,7 @@ shows. For lenses of 50 mm and longer the difference is too small to see.
 
 ::: {.shot id="viewfinder-wider"}
 The Viewfinder in Wider mode: the larger sky image, the dashed frame moved
-off-center and rotated, and the Center coordinates beside it.
+off-center, the camera turned 25°, and the Center coordinates beside it.
 :::
 
 ### Moving the Center in the 15° Field

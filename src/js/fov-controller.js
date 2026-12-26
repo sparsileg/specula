@@ -351,6 +351,47 @@ const FOVView = {
     },
 
     /**
+     * Turn the camera: the sky turns in the view, and a frame dragged in
+     * Wider stays on its place in the sky. If that takes it off the canvas,
+     * Wider opens again around it (Issue #537)
+     */
+    turnCamera(angleDeg) {
+        const center = this.largerMode && this._boxDragged ? this.dragBoxCenter(this.largeFOVData) : null;
+        FOVCanvas.dragBoxAngle = angleDeg;
+        if (center) {
+            const place = FOVCalculations.getTargetFrameOffset(this._widerCenter,
+                { ra: center.raDeg / 15, dec: center.decDeg }, angleDeg);
+            FOVCanvas.placeDragBox(place, this.largeFOVData, this.widerFOVData(this.largeFOVData));
+            if (!FOVCanvas.dragBoxInView()) {
+                this.keepDraggedFrame();
+                this.calculate();
+                return;
+            }
+        }
+        this.redrawView();
+    },
+
+    /** The view Wider draws: three times the frame each way on the tangent plane */
+    widerFOVData(fovData) {
+        return { ...fovData, tanWidthArcmin: fovData.tanWidthArcmin * 3, tanHeightArcmin: fovData.tanHeightArcmin * 3 };
+    },
+
+    /**
+     * The span and size of the sky image for a view: a square covering its
+     * diagonal, so the sky can turn inside it without bare corners
+     * (on the tangent plane the image is projected to, Issue #433; the span
+     * in the degrees buildPixels takes, plane units read as radians)
+     * @returns {{fovDeg: number, sizePx: number}}
+     */
+    skyImageSize({ tanWidthArcmin, tanHeightArcmin }) {
+        const diagonalArcmin = Math.hypot(tanWidthArcmin, tanHeightArcmin);
+        return {
+            fovDeg: diagonalArcmin / 60,
+            sizePx: Math.round(APP_CONFIG.FOV_DSS_FRAME_PIXELS * diagonalArcmin / Math.max(tanWidthArcmin, tanHeightArcmin))
+        };
+    },
+
+    /**
      * The frame the view draws: the equipment's, or in the 15° field the
      * same shape with its long side FOV_WIDE_FIELD_DEG (Issue #469)
      */
@@ -533,9 +574,8 @@ const FOVView = {
         // Rotation controls: one range, (−180°, 180°], whatever sets the angle (Issue #433)
         const rotInput = document.getElementById('fov-rotation-input');
         const setRotation = (deg) => {
-            FOVCanvas.dragBoxAngle = FOVCalculations.normalizeRotation(deg);
+            this.turnCamera(FOVCalculations.normalizeRotation(deg));
             if (this._listAngle) this._listAngle.angleDeg = FOVCanvas.dragBoxAngle;
-            this.redrawView();
         };
         if (rotInput) {
             rotInput.addEventListener('input', () => {
@@ -1153,13 +1193,7 @@ const FOVView = {
         this.hideSkyLoading();
 
         const { raDeg, decDeg } = this.viewCenter();
-        // A square covering the frame's diagonal, so the sky can turn inside
-        // the frame without bare corners
-        // (on the tangent plane the image is projected to, Issue #433; the
-        // span in the degrees buildPixels takes, plane units read as radians)
-        const diagonalArcmin = Math.hypot(fovData.tanWidthArcmin, fovData.tanHeightArcmin);
-        const fovDeg = diagonalArcmin / 60;
-        const sizePx = Math.round(APP_CONFIG.FOV_DSS_FRAME_PIXELS * diagonalArcmin / Math.max(fovData.tanWidthArcmin, fovData.tanHeightArcmin));
+        const { fovDeg, sizePx } = this.skyImageSize(fovData);
         const cacheKey = this.getDSSCacheKey(raDeg, decDeg, fovDeg, sizePx, sizePx);
 
         // Check cache first
@@ -1233,15 +1267,8 @@ const FOVView = {
         this.hideSkyLoading();
 
         const { raDeg, decDeg } = this._widerCenter;
-
-        // The sensor's shape, 3x the frame each way on the tangent plane
-        // (Issue #433); the span applies to the longer side
-        const longSide = Math.max(fovData.tanWidthArcmin, fovData.tanHeightArcmin);
-        const fovDeg = longSide * 3 / 60;
-        const widthPx = Math.round(APP_CONFIG.FOV_DSS_FRAME_PIXELS * fovData.tanWidthArcmin / longSide);
-        const heightPx = Math.round(APP_CONFIG.FOV_DSS_FRAME_PIXELS * fovData.tanHeightArcmin / longSide);
-
-        const cacheKey = this.getDSSLargeCacheKey(raDeg, decDeg, fovDeg, widthPx, heightPx);
+        const { fovDeg, sizePx } = this.skyImageSize(this.widerFOVData(fovData));
+        const cacheKey = this.getDSSLargeCacheKey(raDeg, decDeg, fovDeg, sizePx, sizePx);
 
         let dataUrl = await DSSCache.get(cacheKey);
 
@@ -1250,7 +1277,7 @@ const FOVView = {
         if (!dataUrl) {
             this.showSkyLoading();
             try {
-                dataUrl = await FOVHips.buildImage({ raDeg, decDeg, fovDeg, width: widthPx, height: heightPx },
+                dataUrl = await FOVHips.buildImage({ raDeg, decDeg, fovDeg, width: sizePx, height: sizePx },
                     this.skyLoadingProgress(myGeneration), signal);
                 await DSSCache.save(cacheKey, dataUrl);
             } catch (e) {
@@ -1283,17 +1310,18 @@ const FOVView = {
             FOVCanvas.renderBackground(FOVCanvas.largeImage);
         }
         FOVCanvas.drawDragBox();
-        // The whole Wider image is annotated, north up (Issue #465)
+        // The whole wider view is annotated (Issue #465)
         if (this._widerCenter) {
+            const { tanWidthArcmin, tanHeightArcmin } = this.widerFOVData(fovData);
             const annotations = this.annotations({
                 ...this._widerCenter,
-                tanWidthArcmin: fovData.tanWidthArcmin * 3,
-                tanHeightArcmin: fovData.tanHeightArcmin * 3,
-                angleDeg: 0
+                tanWidthArcmin,
+                tanHeightArcmin,
+                angleDeg: FOVCanvas.dragBoxAngle
             });
-            FOVCanvas.drawAnnotations(annotations, FOVCanvas.width / (fovData.tanWidthArcmin * 3));
+            FOVCanvas.drawAnnotations(annotations, FOVCanvas.width / tanWidthArcmin);
         }
-        FOVCanvas.drawNorthMarker(0);
+        FOVCanvas.drawNorthMarker();
         // The Moon isn't drawn in Wider, so nor is its note
         document.getElementById('fov-moon-note')?.classList.remove('active');
         if (FOVCanvas.dragBox && this._widerCenter) {
@@ -1420,15 +1448,14 @@ const FOVView = {
 
     /**
      * RA/Dec of the drag box center, from its offset from the center of the
-     * view it's dragged in: the Wider image, 3x the frame and north up, or
-     * the 15° field, whose sky is turned by the camera angle
+     * view it's dragged in: Wider, 3x the frame, or the 15° field, either's
+     * sky turned by the camera angle
      * @param {Object} fovData - the frame's, or the 15° field's (viewFOVData)
      * @returns {{raDeg: number, decDeg: number}}
      */
     dragBoxCenter(fovData) {
         const box = FOVCanvas.dragBox;
-        const [center, span, angleDeg] = this.wideField
-            ? [this.viewCenter(), 1, FOVCanvas.dragBoxAngle] : [this._widerCenter, 3, 0];
+        const [center, span] = this.wideField ? [this.viewCenter(), 1] : [this._widerCenter, 3];
         const arcSecPerPixelX = (fovData.tanWidthArcmin * 60 * span) / FOVCanvas.width;
         const arcSecPerPixelY = (fovData.tanHeightArcmin * 60 * span) / FOVCanvas.height;
 
@@ -1436,7 +1463,7 @@ const FOVView = {
         const viewX = (FOVCanvas.width / 2 - (box.x + box.width / 2)) * arcSecPerPixelX;
         const viewY = (FOVCanvas.height / 2 - (box.y + box.height / 2)) * arcSecPerPixelY;
         // Turned to the sky (positive X = east = increasing RA, positive Y = north = increasing Dec)
-        const angle = angleDeg * Math.PI / 180;
+        const angle = FOVCanvas.dragBoxAngle * Math.PI / 180;
         const offsetX = viewX * Math.cos(angle) - viewY * Math.sin(angle);
         const offsetY = viewX * Math.sin(angle) + viewY * Math.cos(angle);
 

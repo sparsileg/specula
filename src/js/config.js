@@ -151,6 +151,9 @@ const APP_CONFIG = {
     // The MPC moves every orbit to a new epoch on a fixed grid, this many
     // days apart (2026-06-09, 2026-12-26, ...). Issue #473
     MPC_EPOCH_INTERVAL_DAYS: 200,
+    // Last sub ended, worked out from First sub started (Issue #538): this
+    // much is added for dithering, autofocus and the like
+    SESSION_OVERHEAD: { MINUTES: 2, PER_SUB_MINUTES: 30 },
     // The asteroid check (Issue #531). Orbits of asteroids
     // to this absolute magnitude are downloaded: 99.6% of those brighter than
     // magnitude 19.5 in the sky, against a third more to download for the rest

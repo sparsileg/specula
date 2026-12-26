@@ -49,7 +49,8 @@ pub(crate) mod sql {
             "SELECT id, project_id, date, location, telescope, sensor,
                     filter, rotation, temp_setpoint, bin, gain, offset, moon_illumination,
                     moon_set, moon_rise, angle_from_moon, clouds, smoke, seeing, transparency,
-                    sub_length, num_exposures, used_exposures, notes, created
+                    sub_length, num_exposures, used_exposures, notes, created,
+                    first_sub_start, last_sub_end
              FROM imaging_sessions WHERE id = ?1",
             rusqlite::params![id],
             row_to_session,
@@ -70,8 +71,9 @@ pub(crate) mod sql {
                  (project_id, date, location, telescope, sensor, filter,
                   rotation, temp_setpoint, bin, gain, offset, moon_illumination,
                   moon_set, moon_rise, angle_from_moon, clouds, smoke, seeing, transparency,
-                  sub_length, num_exposures, used_exposures, notes, created)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)",
+                  sub_length, num_exposures, used_exposures, notes, created,
+                  first_sub_start, last_sub_end)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26)",
             rusqlite::params![
                 session["projectId"].as_i64().ok_or("missing projectId")?,
                 session["date"].as_str().ok_or("missing date")?,
@@ -97,6 +99,8 @@ pub(crate) mod sql {
                 session["usedExposures"].as_i64(),
                 session["notes"].as_str().unwrap_or(""),
                 session["created"].as_str().ok_or("missing created")?,
+                session["firstSubStart"].as_str(),
+                session["lastSubEnd"].as_str(),
             ],
         ).map_err(|e| e.to_string())?;
 
@@ -115,8 +119,9 @@ pub(crate) mod sql {
                  sensor=?5, filter=?6, rotation=?7, temp_setpoint=?8, bin=?9, gain=?10,
                  offset=?11, moon_illumination=?12, moon_set=?13, moon_rise=?14,
                  angle_from_moon=?15, clouds=?16, smoke=?17, seeing=?18, transparency=?19,
-                 sub_length=?20, num_exposures=?21, used_exposures=?22, notes=?23
-             WHERE id=?24",
+                 sub_length=?20, num_exposures=?21, used_exposures=?22, notes=?23,
+                 first_sub_start=?24, last_sub_end=?25
+             WHERE id=?26",
             rusqlite::params![
                 session["projectId"].as_i64().ok_or("missing projectId")?,
                 session["date"].as_str().ok_or("missing date")?,
@@ -143,6 +148,8 @@ pub(crate) mod sql {
                     .ok_or("missing numExposures")?,
                 session["usedExposures"].as_i64(),
                 session["notes"].as_str().unwrap_or(""),
+                session["firstSubStart"].as_str(),
+                session["lastSubEnd"].as_str(),
                 id,
             ],
         )
@@ -166,7 +173,8 @@ pub(crate) mod sql {
                 "SELECT id, project_id, date, location, telescope, sensor,
                         filter, rotation, temp_setpoint, bin, gain, offset, moon_illumination,
                         moon_set, moon_rise, angle_from_moon, clouds, smoke, seeing, transparency,
-                        sub_length, num_exposures, used_exposures, notes, created
+                        sub_length, num_exposures, used_exposures, notes, created,
+                    first_sub_start, last_sub_end
                  FROM imaging_sessions ORDER BY date",
             )
             .map_err(|e| e.to_string())?;
@@ -205,6 +213,8 @@ pub(crate) mod sql {
             "usedExposures":     row.get::<_, Option<i64>>(22)?,
             "notes":             row.get::<_, Option<String>>(23)?,
             "created":           row.get::<_, String>(24)?,
+            "firstSubStart":     row.get::<_, Option<String>>(25)?,
+            "lastSubEnd":        row.get::<_, Option<String>>(26)?,
         }))
     }
 }
@@ -236,7 +246,7 @@ mod tests {
             "moonIllumination": 23.0, "moonSet": "22:15", "moonRise": "11:40", "angleFromMoon": 87.0,
             "clouds": "None", "smoke": "Light", "seeing": "Good", "transparency": "Average",
             "subLength": 300.0, "numExposures": 48, "usedExposures": 45, "notes": "Wind after 2am",
-            "created": "2026-09-02T08:00:00Z",
+            "created": "2026-09-02T08:00:00Z", "firstSubStart": "21:30", "lastSubEnd": "01:46",
         })
     }
 
@@ -296,8 +306,19 @@ mod tests {
         }
         blanks["moonSet"] = json!(null);
         blanks["moonRise"] = json!(null);
+        // A session logged before the sub times, or on the web, doesn't have them (Issue #538)
+        blanks["firstSubStart"] = json!(null);
+        blanks.as_object_mut().unwrap().remove("lastSubEnd");
         let created = create_session(&conn, &blanks).unwrap();
-        for field in ["tempSetpoint", "gain", "offset", "moonSet", "moonRise"] {
+        for field in [
+            "tempSetpoint",
+            "gain",
+            "offset",
+            "moonSet",
+            "moonRise",
+            "firstSubStart",
+            "lastSubEnd",
+        ] {
             assert_eq!(created[field], json!(null), "{} should be null", field);
         }
     }
@@ -333,9 +354,12 @@ mod tests {
             .unwrap();
         let mut changed = session(project_id, "2026-09-01");
         changed["usedExposures"] = json!(40);
+        changed["lastSubEnd"] = json!("02:10");
         changed["created"] = json!("1999-01-01");
         let updated = update_session(&conn, id, &changed).unwrap();
         assert_eq!(updated["usedExposures"], json!(40));
+        assert_eq!(updated["firstSubStart"], json!("21:30"));
+        assert_eq!(updated["lastSubEnd"], json!("02:10"));
         assert_eq!(updated["created"], json!("2026-09-02T08:00:00Z"));
     }
 

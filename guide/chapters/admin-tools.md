@@ -107,7 +107,7 @@ latest:
 
 It needs an internet connection. The version of your target database is
 the number after "t" at the bottom of the sidebar, for example "v1.132.0
-d9 t1798264866" (s7 in place of d9 on the desktop app).
+d9 t1798264866" (s8 in place of d9 on the desktop app).
 
 The desktop app also checks astryx.tools each time it starts. When a newer
 target database is there, Astryx asks whether to update now. **Yes**

@@ -1511,20 +1511,14 @@
               </div>
             </div>
             <div>
-              <label for="session-asteroids-start">First sub started</label>
-              <input type="text" id="session-asteroids-start" class="seq-plan-exposure-input" placeholder="HH:MM" maxlength="5">
-            </div>
-            <div>
-              <label for="session-asteroids-end">Last sub ended</label>
-              <input type="text" id="session-asteroids-end" class="seq-plan-exposure-input" placeholder="HH:MM" maxlength="5">
-            </div>
-            <div>
               <label for="session-asteroids-limit">Magnitude limit <span class="tooltip-icon tooltip-host" data-tooltip-key="sp_asteroidLimit">?</span></label>
               <input type="number" id="session-asteroids-limit" class="seq-plan-exposure-input" step="0.1" placeholder="Auto">
             </div>
             <button type="button" class="btn btn-primary" id="session-asteroids-btn">Check for asteroids</button>
           </div>
+          <p id="session-asteroids-times" class="asteroid-check-message"></p>
           <p id="session-asteroids-missing" class="asteroid-check-message"></p>
+          <button type="button" class="btn btn-secondary" id="session-asteroids-edit" hidden>Edit session…</button>
           <p id="session-asteroids-status" class="asteroid-check-message"></p>
           <div id="session-asteroids-report"></div>
         </div>
@@ -1797,6 +1791,23 @@
                 <label>Integration Time</label>
                 <div id="session-integration-time" class="session-integration-time">
                   -
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop only (Issue #538) -->
+            <div id="session-sub-times" hidden>
+              <div class="form-row form-row-4">
+                <div class="form-group">
+                  <label for="session-first-sub-start">First sub started <span class="tooltip-icon tooltip-host" data-tooltip-key="ilog_sessionFirstSub">?</span></label>
+                  <input type="text" id="session-first-sub-start" placeholder="HH:MM" maxlength="5">
+                  <div id="session-first-sub-date" class="session-sub-date"></div>
+                </div>
+
+                <div class="form-group">
+                  <label for="session-last-sub-end">Last sub ended <span class="tooltip-icon tooltip-host" data-tooltip-key="ilog_sessionLastSub">?</span></label>
+                  <input type="text" id="session-last-sub-end" placeholder="HH:MM" maxlength="5">
+                  <div id="session-last-sub-date" class="session-sub-date"></div>
                 </div>
               </div>
             </div>

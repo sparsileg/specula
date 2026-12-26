@@ -672,7 +672,7 @@ const BackupManagerWeb = {
         { key: 'toDoTargets', backupKey: 'toDoTargets', storesKey: 'TODO_TARGETS', name: 'To Do List', isArray: true },
         { key: 'targetNotes', backupKey: 'targetNotes', storesKey: 'TARGET_NOTES', name: 'Target Notes', isArray: true },
         { key: 'imagingProjects', backupKey: 'imagingProjects', storesKey: 'IMAGING_PROJECTS', name: 'Imaging Projects', isArray: true },
-        { key: 'imagingSessions', backupKey: 'imagingSessions', storesKey: 'IMAGING_SESSIONS', name: 'Imaging Sessions', isArray: true },
+        { key: 'imagingSessions', backupKey: 'imagingSessions', storesKey: 'IMAGING_SESSIONS', name: 'Imaging Sessions', isArray: true, desktopFields: ['firstSubStart', 'lastSubEnd'] },
         { key: 'imagingPrograms', backupKey: 'imagingPrograms', storesKey: 'IMAGING_PROGRAMS', name: 'Imaging Programs', isArray: true },
         { key: 'tutorialBookmark', backupKey: 'tutorialBookmark', storesKey: 'TUTORIAL_PROGRESS', name: 'Tutorial Bookmark', isArray: false },
         { key: 'targets', backupKey: 'targetDatabase', storesKey: 'TARGETS', name: 'Target Database', isArray: true }
@@ -728,7 +728,9 @@ const BackupManagerWeb = {
         }
         const stored = data[store.backupKey];
         const list = store.isArray ? stored : [stored].filter(record => record !== undefined);
-        const records = list.map(record => this.canonicalJson(record)).sort().join('\n');
+        // The web never has the desktop's own fields, so they don't make a backup differ there
+        const compared = window.__TAURI__ ? list : this.withoutDesktopFields(store, list);
+        const records = compared.map(record => this.canonicalJson(record)).sort().join('\n');
         // The target catalog version is part of the target database's state
         return store.key === 'targets' ? `${data.targetVersion ?? ''}\n${records}` : records;
     },
@@ -1063,7 +1065,8 @@ const BackupManagerWeb = {
                 // A restored tutorial bookmark replaces this one; a tutorial
                 // running the restore saves its own over it before the
                 // reload (saveForReload, Issue #503)
-                writes.push({ storeName: APP_CONFIG.STORES[store.storesKey], clear: true, records: store.isArray ? data : [data] });
+                const records = this.withoutDesktopFields(store, store.isArray ? data : [data]);
+                writes.push({ storeName: APP_CONFIG.STORES[store.storesKey], clear: true, records });
             }
             // Restored targets bring back their own target version
             if (key === 'targets' && backupData.targetVersion) {
@@ -1075,6 +1078,13 @@ const BackupManagerWeb = {
             }
         }
         await DBManager.writeStores(writes);
+    },
+
+    /** A store's records without the fields only the desktop app keeps (Issue #538) */
+    withoutDesktopFields({ desktopFields }, records) {
+        if (!desktopFields) return records;
+        return records.map(record =>
+            Object.fromEntries(Object.entries(record).filter(([field]) => !desktopFields.includes(field))));
     },
 
     /**

@@ -18,7 +18,7 @@ const context = loadApp([
     'js/utils-time.js',
     'js/settings-manager.js',
     'js/backup-manager-web.js',
-]);
+], [], { globals: { window: {} } });
 const { APP_CONFIG, SettingsManager, BackupManagerWeb } =
     get(context, '({ APP_CONFIG, SettingsManager, BackupManagerWeb })');
 
@@ -149,7 +149,7 @@ test('A web restore writes each chosen store whole, keeping the target version w
     // ...and its catalogue table (Issue #477)
     assert.deepStrictEqual([...settingsWrite.records.map(r => r.id)], ['app-settings', 'target-version', 'target-meta']);
     assert.strictEqual(settingsWrite.records[1].value, 'this machine\'s', 'settings alone leave the target version');
-    assert.deepStrictEqual(written.find(w => w.storeName === 'imagingSessions').records, WEB_BACKUP.imagingSessions);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(written.find(w => w.storeName === 'imagingSessions').records)), WEB_BACKUP.imagingSessions);
     // Targets bring back their own target version, written after the settings
     const versionWrite = written.filter(w => w.storeName === 'settings').at(-1);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(versionWrite)),

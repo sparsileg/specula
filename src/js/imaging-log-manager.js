@@ -107,6 +107,9 @@ const ImagingLogManager = {
             numExposures: sessionData.numExposures,
             usedExposures: sessionData.usedExposures,
             notes: sessionData.notes ?? '',
+            // Desktop only: left out on the web (Issue #538)
+            firstSubStart: sessionData.firstSubStart,
+            lastSubEnd: sessionData.lastSubEnd,
             created: new Date().toISOString()
         };
 
@@ -154,6 +157,54 @@ const ImagingLogManager = {
         if (!project) return;
         project.modified = new Date().toISOString();
         await DBManager.put(APP_CONFIG.STORES.IMAGING_PROJECTS, project);
+    },
+
+    /**
+     * The date a time in a session falls on (Issue #538). A session's date
+     * is the evening it began, so its night runs from noon to noon
+     * @param {string} date - the session's, YYYY-MM-DD
+     * @param {string} time - HH:MM
+     * @returns {string} YYYY-MM-DD
+     */
+    sessionTimeDate(date, time) {
+        if (time >= '12:00') return date;
+        const next = new Date(`${date}T00:00:00Z`);
+        next.setUTCDate(next.getUTCDate() + 1);
+        return next.toISOString().slice(0, 10);
+    },
+
+    /** The instant of a time in a session, on its location's clock */
+    _sessionInstant(date, time, location) {
+        return TimeUtils.wallClockToInstant(TimeUtils.parseWallClock(`${this.sessionTimeDate(date, time)} ${time}:00`), location);
+    },
+
+    /**
+     * When a session's last sub ended, worked out from when its first
+     * started: the time its Original Exposures took plus SESSION_OVERHEAD,
+     * to the next whole minute
+     * @returns {string|null} HH:MM, or null when something is missing or
+     *   it would be past the next noon
+     */
+    calculatedLastSubEnd({ date, firstSubStart, subLength, numExposures }, location) {
+        const { MINUTES, PER_SUB_MINUTES } = APP_CONFIG.SESSION_OVERHEAD;
+        const subMinutes = numExposures * subLength / 60;
+        if (!date || !firstSubStart || !location || !(subMinutes > 0)) return null;
+        const minutes = Math.ceil(subMinutes + subMinutes / PER_SUB_MINUTES * MINUTES);
+        const start = this._sessionInstant(date, firstSubStart, location);
+        const end = new Date(start.getTime() + minutes * 60000);
+        const noon = this._sessionInstant(this.sessionTimeDate(date, '00:00'), '12:00', location);
+        return end < noon ? TimeUtils.formatLocalTime(end, location) : null;
+    },
+
+    /**
+     * From a session's first sub to the end of its last
+     * @returns {{startJD: number, endJD: number}|null} null without both
+     *   times, or when they aren't a stretch of one night
+     */
+    sessionStretch({ date, firstSubStart, lastSubEnd }, location) {
+        if (!firstSubStart || !lastSubEnd) return null;
+        const [startJD, endJD] = [firstSubStart, lastSubEnd].map(time => dateToJD(this._sessionInstant(date, time, location)));
+        return endJD > startJD ? { startJD, endJD } : null;
     },
 
     /**
@@ -739,6 +790,15 @@ const ImagingLogManager = {
             }
             if (used > sessionData.numExposures) {
                 return { valid: false, error: 'Used exposures cannot exceed original exposures' };
+            }
+        }
+
+        if (sessionData.lastSubEnd) {
+            if (!sessionData.firstSubStart) {
+                return { valid: false, error: 'Enter First sub started, or leave Last sub ended empty' };
+            }
+            if (!this.sessionStretch(sessionData, DataManager.getLocation(sessionData.location))) {
+                return { valid: false, error: 'Last sub ended must be after First sub started, before noon the next day' };
             }
         }
 

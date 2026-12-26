@@ -747,9 +747,9 @@ const ImagingLogView = {
     /**
      * Helper: wire a modal dropdown, `${id}-dropdown` with its `${id}-label`
      */
-    _wireSessionDropdown(id) {
+    _wireSessionDropdown(id, onSelect = null) {
         const dropdown = document.getElementById(`${id}-dropdown`);
-        if (dropdown) Dropdown.wire(dropdown, { label: document.getElementById(`${id}-label`), markSelected: true });
+        if (dropdown) Dropdown.wire(dropdown, { label: document.getElementById(`${id}-label`), markSelected: true, onSelect });
     },
 
     /**
@@ -801,7 +801,8 @@ const ImagingLogView = {
         // 24-hour HH:MM entry for the moon times (issue #273)
         TimeInput.attach(document.getElementById('session-moon-set'));
         TimeInput.attach(document.getElementById('session-moon-rise'));
-        DateInput.attach(document.getElementById('session-date'));
+        DateInput.attach(document.getElementById('session-date'), () => this.updateSessionSubTimes());
+        this._wireSessionSubTimes([subLength, numExposures]);
 
         // Set up moon calculation button
         const calcMoonBtn = document.getElementById('session-calc-moon-btn');
@@ -844,6 +845,7 @@ const ImagingLogView = {
             this._setSessionDropdownValue('session-transparency-menu', 'session-transparency-label', session.transparency ?? '');
 
             this.updateSessionIntegrationTime();
+            this._fillSessionSubTimes(session);
         } else {
             document.getElementById('session-project-id').value = projectId;
             // The evening the session began, so logging it the next morning defaults right (Issue #367)
@@ -857,7 +859,7 @@ const ImagingLogView = {
     async populateSessionEquipmentDropdowns() {
         const locations = DataManager.getLocations();
         this._populateSessionDropdown('session-location-menu', 'session-location-label', Object.keys(locations).sort(), 'Select location...');
-        this._wireSessionDropdown('session-location');
+        this._wireSessionDropdown('session-location', () => this.updateSessionSubTimes());
 
         // Guide gear takes no session's subs (Issue #506)
         const telescopes = DataManager.getImagingTelescopes();
@@ -890,6 +892,59 @@ const ImagingLogView = {
             document.getElementById('session-integration-time').textContent = '0.0h';
         } else {
             document.getElementById('session-integration-time').textContent = '-';
+        }
+    },
+
+    /** First sub started and Last sub ended, in the desktop app (Issue #538) */
+    _wireSessionSubTimes(exposureInputs) {
+        this._lastSubEndTyped = false;
+        document.getElementById('session-sub-times').hidden = !window.__TAURI__;
+        const start = document.getElementById('session-first-sub-start');
+        const end = document.getElementById('session-last-sub-end');
+        TimeInput.attach(start);
+        TimeInput.attach(end);
+        for (const input of [start, ...exposureInputs]) input.addEventListener('input', () => this.updateSessionSubTimes());
+        // Emptied, it's worked out again at the next change
+        end.addEventListener('input', () => {
+            this._lastSubEndTyped = end.value.trim() !== '';
+            this._showSessionSubDates();
+        });
+    },
+
+    /** A saved end other than the one worked out was typed */
+    _fillSessionSubTimes({ firstSubStart, lastSubEnd }) {
+        document.getElementById('session-first-sub-start').value = firstSubStart ?? '';
+        document.getElementById('session-last-sub-end').value = lastSubEnd ?? '';
+        this._lastSubEndTyped = Boolean(lastSubEnd) && lastSubEnd !== this._calculatedLastSubEnd();
+        this._showSessionSubDates();
+    },
+
+    _calculatedLastSubEnd() {
+        return ImagingLogManager.calculatedLastSubEnd({
+            date: DateInput.value(document.getElementById('session-date')),
+            firstSubStart: TimeInput.value(document.getElementById('session-first-sub-start')),
+            subLength: Number(document.getElementById('session-sub-length').value),
+            numExposures: Number(document.getElementById('session-num-exposures').value),
+        }, DataManager.getLocation(this._getSessionDropdownValue('session-location-menu')));
+    },
+
+    /** Work out Last sub ended again, unless it was typed */
+    updateSessionSubTimes() {
+        if (!this._lastSubEndTyped) {
+            const end = document.getElementById('session-last-sub-end');
+            end.value = this._calculatedLastSubEnd() ?? '';
+            end.classList.remove('input-invalid');
+        }
+        this._showSessionSubDates();
+    },
+
+    /** The date each time falls on, under its box */
+    _showSessionSubDates() {
+        const date = DateInput.value(document.getElementById('session-date'));
+        for (const [box, line] of [['session-first-sub-start', 'session-first-sub-date'], ['session-last-sub-end', 'session-last-sub-date']]) {
+            const time = TimeInput.value(document.getElementById(box));
+            document.getElementById(line).textContent = date && time
+                ? `on ${TimeUtils.formatDisplayDate(ImagingLogManager.sessionTimeDate(date, time))}` : '';
         }
     },
 
@@ -1004,6 +1059,17 @@ const ImagingLogView = {
         const moonSet = TimeInput.parse(moonSetInput.value);
         const moonRise = TimeInput.parse(moonRiseInput.value);
 
+        const firstSubInput = document.getElementById('session-first-sub-start');
+        const lastSubInput = document.getElementById('session-last-sub-end');
+        if (TimeInput.isInvalid(firstSubInput) || TimeInput.isInvalid(lastSubInput)) {
+            UIManager.showToast('Enter First sub started and Last sub ended as 24-hour HH:MM, or leave them empty', 'error');
+            return;
+        }
+        const subTimes = window.__TAURI__ ? {
+            firstSubStart: TimeInput.parse(firstSubInput.value),
+            lastSubEnd: TimeInput.parse(lastSubInput.value),
+        } : {};
+
         const angleFromMoon = this._numberOrNull('session-angle-from-moon', parseInt);
         const clouds = this._getSessionDropdownValue('session-clouds-menu');
         const smoke = this._getSessionDropdownValue('session-smoke-menu');
@@ -1039,7 +1105,8 @@ const ImagingLogView = {
             subLength,
             numExposures,
             usedExposures,
-            notes
+            notes,
+            ...subTimes
         };
 
         const validation = ImagingLogManager.validateSession(sessionData);
@@ -1795,6 +1862,7 @@ const ImagingLogView = {
         if (mostRecent.subLength) {
             document.getElementById('session-sub-length').value = mostRecent.subLength;
         }
+        this.updateSessionSubTimes();
     },
 
     /**

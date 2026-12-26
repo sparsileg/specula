@@ -1967,6 +1967,78 @@ const CHECKS = [
         },
     },
     {
+        issue: 538, name: 'Session sub times: hidden on the web; on desktop the end is worked out until typed, a wrong one is refused, and the Asteroids dialog uses them',
+        run: async page => {
+            await addLocations(page, 'Test Site');
+            const [projectId] = await seedImagingLog(page, 1);
+            const sessionId = await page.evaluate(async id => (await ImagingLogManager.createSession({
+                projectId: id, date: '2026-09-03', location: 'Test Site', telescope: 'T', sensor: 'S', filter: 'L', subLength: 180, numExposures: 120
+            })).id, projectId);
+            const edit = async () => {
+                await page.evaluate(id => ImagingLogView.showSessionModal(id), sessionId);
+                await page.waitForFunction(() => document.getElementById('session-num-exposures')?.value === '120');
+            };
+            const save = async () => {
+                await page.click('#modal-save-btn');
+                await modalClosed(page);
+            };
+            await edit();
+            assert.ok(!await page.isVisible('#session-first-sub-start'), 'hidden on the web');
+            await closeModal(page);
+
+            // The desktop app's form, over the web's database
+            await page.evaluate(() => {
+                window.__TAURI__ = { core: { invoke: async command => { throw new Error(command); } } };
+                DataManager.getImagingTelescopes = () => ({ T: { focalLength: 360, aperture: 60, multiplier: 1 } });
+                DataManager.getFilters = () => ({ L: {} });
+                DataManager.getImagingSensors = () => ({ S: { resolutionX: 3008, resolutionY: 3008, pixelSizeX: 3.76, pixelSizeY: 3.76 } });
+            });
+            const asteroids = async () => {
+                await page.evaluate(id => SessionAsteroids.open(id), sessionId);
+                await page.waitForFunction(() => document.getElementById('session-asteroids-target-label')?.textContent === 'M 1');
+            };
+            await asteroids();
+            assert.match(await page.textContent('#session-asteroids-missing'), /Enter First sub started and Last sub ended/);
+            assert.ok(await page.isDisabled('#session-asteroids-btn'), 'no check without the times');
+            await page.click('#session-asteroids-edit');
+            await page.waitForFunction(() => document.getElementById('session-num-exposures')?.value === '120');
+
+            const end = () => page.inputValue('#session-last-sub-end');
+            const dates = () => page.$$eval('.session-sub-date', els => els.map(e => e.textContent));
+            assert.deepStrictEqual([await end(), await dates()], ['', ['', '']]);
+            await page.fill('#session-first-sub-start', '18:30');
+            assert.strictEqual(await end(), '00:54');
+            const shown = await dates();
+            assert.ok(/3/.test(shown[0]) && /4/.test(shown[1]) && shown[0] !== shown[1], shown.join());
+            await page.fill('#session-num-exposures', '10');
+            assert.strictEqual(await end(), '19:02');
+            // Typed, it stays; emptied, it's worked out again
+            await page.fill('#session-last-sub-end', '18:00');
+            await page.fill('#session-num-exposures', '120');
+            assert.strictEqual(await end(), '18:00');
+            await page.click('#modal-save-btn');
+            await toast(page, 'error', 'Last sub ended must be after');
+            await page.fill('#session-last-sub-end', '');
+            await page.fill('#session-first-sub-start', '18:31');
+            assert.strictEqual(await end(), '00:55');
+            await page.fill('#session-last-sub-end', '01:20');
+            await save();
+
+            // Saved, and the end that was typed is still typed
+            await edit();
+            assert.deepStrictEqual([await page.inputValue('#session-first-sub-start'), await end()], ['18:31', '01:20']);
+            await page.fill('#session-first-sub-start', '18:40');
+            assert.strictEqual(await end(), '01:20');
+            await closeModal(page);
+
+            await asteroids();
+            assert.match(await page.textContent('#session-asteroids-times'), /started 18:31 on .*ended 01:20 on /);
+            assert.ok(!await page.isVisible('#session-asteroids-edit'));
+            assert.strictEqual(await page.evaluate(() => Math.round((SessionAsteroids._request().targets[0].imagingEndJD
+                - SessionAsteroids._request().targets[0].imagingStartJD) * 1440)), 409);
+        },
+    },
+    {
         issue: 454, name: 'A restored backup with markup in every text field puts none of it in any view, dialog or Imaging Log tab',
         run: async page => {
             const canary = '<b class="canary">"\'&';

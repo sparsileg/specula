@@ -84,7 +84,7 @@ doesn't count as a change.
   desktop app writes the file itself and says if that fails.
 
 An automatic backup's name has **-auto-** before the date and time, for
-example Astryx-v1.132.0-s7-userdata-auto-20261202-134501.zip. A backup you
+example Astryx-v1.137.0-s8-userdata-auto-20261202-134501.zip. A backup you
 make yourself has no **-auto-**.
 
 See [Getting Started](getting-started.md) for these settings.

@@ -686,6 +686,12 @@
     line-height: 2.5;
 }
 
+.session-sub-date {
+    min-height: 1.4em;
+    margin-top: 0.25rem;
+    color: var(--text-secondary);
+}
+
 .settings-section.settings-section-last {
     border-bottom: none;
 }

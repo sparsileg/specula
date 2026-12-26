@@ -42,6 +42,7 @@ const context = loadApp([
     'js/seqplan-calculations.js',
     'js/time-input.js',
     'js/asteroid-check-view.js',
+    'js/imaging-log-manager.js',
     'js/session-asteroids-view.js',
 ], [], {
     now: NOW,
@@ -223,7 +224,7 @@ test('a target\'s check uses its own exposure and leaves out the minor planet be
     assert.deepStrictEqual(Array.from(own.found, f => f.name), ['2026 AB12']);
 });
 
-test('a session is checked between its times, from dusk for as long as its subs took, with its own equipment', () => {
+test('a session is checked between its saved times, with its own equipment, and not without them (Issue #538)', () => {
     const telescope = { focalLength: 360, aperture: 60, multiplier: 1 };
     const sensor = { resolutionX: 3008, resolutionY: 3008, pixelSizeX: 3.76, pixelSizeY: 3.76 };
     context.DataManager = {
@@ -232,29 +233,24 @@ test('a session is checked between its times, from dusk for as long as its subs 
         getImagingSensors: () => ({ 533: sensor }),
     };
     const { SessionAsteroids: view } = app;
-    const session = { id: 1, date: '2026-01-15', location: 'Home', telescope: '60mm', sensor: '533', subLength: 300, numExposures: 24 };
+    const session = { id: 1, date: '2026-01-15', location: 'Home', telescope: '60mm', sensor: '533', subLength: 300, numExposures: 24,
+        firstSubStart: '23:30', lastSubEnd: '01:15' };
     view.session = session;
     view._targets = [{ name: 'M 44', ra: 8.67, dec: 19.67, body: null }];
     view._targetName = 'M 44';
-    view._night = get(context, 'SeqPlanCalculations').calculateSessionTiming(session.date, SITES.home);
-    const minutes = time => { const [h, m] = time.split(':').map(Number); return h * 60 + m; };
 
-    view._times = view._defaultTimes(session, SITES.home);
-    assert.ok(Math.abs(minutes(view._times.end) - minutes(view._times.start) - 120) <= 1, JSON.stringify(view._times));
     const [target] = view._request().targets;
-    assert.ok(Math.abs((target.imagingEndJD - target.imagingStartJD) * 1440 - 120) <= 1);
+    assert.ok(Math.abs((target.imagingEndJD - target.imagingStartJD) * 1440 - 105) < 0.01);
     assert.strictEqual(target.exposureTime, 300);
+    assert.match(view._timesText(), /23:30 on .*01:15 on /);
 
-    // Across midnight; to dawn at most; and an end before the start is no stretch
-    view._times = { start: '23:30', end: '01:15' };
-    const [across] = view._request().targets;
-    assert.ok(Math.abs((across.imagingEndJD - across.imagingStartJD) * 1440 - 105) < 0.01);
-    assert.ok(minutes(view._defaultTimes({ ...session, numExposures: 1000 }, SITES.home).end) < 8 * 60);
-    view._times = { start: '01:15', end: '23:30' };
-    assert.strictEqual(view._request(), null);
-    assert.match(view._missing(), /24-hour/);
+    for (const times of [{ firstSubStart: null, lastSubEnd: null }, { lastSubEnd: null }]) {
+        view.session = { ...session, ...times };
+        assert.strictEqual(view._request(), null);
+        assert.match(view._missing(), /First sub started/);
+        assert.strictEqual(view._timesText(), '');
+    }
 
-    view._times = { start: '23:30', end: '01:15' };
     view.session = { ...session, telescope: 'Sold' };
     assert.match(view._missing(), /telescope and sensor/);
     view.session = { ...session, location: 'Gone' };

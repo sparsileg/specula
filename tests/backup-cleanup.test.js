@@ -18,7 +18,7 @@ const context = loadApp([
     'js/data-manager.js',
     'js/backup-manager-web.js',
     'js/backup-reminder.js',
-]);
+], [], { globals: { window: {} } });
 const { APP_CONFIG, SettingsManager, DataManager, BackupManagerWeb, BackupReminder } =
     get(context, '({ APP_CONFIG, SettingsManager, DataManager, BackupManagerWeb, BackupReminder })');
 

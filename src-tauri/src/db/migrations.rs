@@ -16,6 +16,7 @@ const MIGRATIONS: &[Migration] = &[
     migrate_v5, // version 4 → 5: filter and sensor details for SPCC (Issue #504)
     migrate_v6, // version 5 → 6: guide scopes and guide cameras (Issue #506)
     migrate_v7, // version 6 → 7: the user's target notes (Issue #530)
+    migrate_v8, // version 7 → 8: when a session's subs were taken (Issue #538)
 ];
 
 pub const CURRENT_SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -111,6 +112,10 @@ fn migrate_v6(conn: &Connection) -> Result<()> {
 
 fn migrate_v7(conn: &Connection) -> Result<()> {
     conn.execute_batch(schema::CREATE_TARGET_NOTES)
+}
+
+fn migrate_v8(conn: &Connection) -> Result<()> {
+    conn.execute_batch(schema::ADD_IMAGING_SESSIONS_SUB_TIMES)
 }
 
 #[cfg(test)]
@@ -288,6 +293,28 @@ mod tests {
             .query_row("SELECT role FROM sensors", [], |row| row.get(0))
             .unwrap();
         assert_eq!(role, None);
+    }
+
+    #[test]
+    fn v8_keeps_existing_sessions_without_sub_times() {
+        let conn = Connection::open_in_memory().unwrap();
+        apply(&conn, &MIGRATIONS[..7]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO imaging_projects (id, name, created, modified)
+             VALUES (1, 'Orion', '2026-09-01', '2026-09-01');
+             INSERT INTO imaging_sessions (project_id, date, sub_length, num_exposures, created)
+             VALUES (1, '2026-09-01', 300, 48, '2026-09-02');",
+        )
+        .unwrap();
+        run_migrations(&conn).unwrap();
+        let (exposures, start, end): (i64, Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT num_exposures, first_sub_start, last_sub_end FROM imaging_sessions",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!((exposures, start, end), (48, None, None));
     }
 
     #[test]

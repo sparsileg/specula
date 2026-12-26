@@ -137,7 +137,7 @@ in the morning.
 |:---------------------|:------------------------------------------------------|
 | Equipment | **Date**, **Location**, **Telescope**, **Sensor**, **Filter**, plus **Rotation (°)** (the camera angle your plate solver reported, which the session's **Asteroids** list uses too), **Temp Setpoint (°C)**, **Bin**, **Gain**, and **Offset**. |
 | Moon & Conditions | **Moon Set**, **Moon Rise**, **Illumination (%)**, **Angle from Moon (°)**, and the four condition lists. A number you leave blank stays blank; it isn't saved as 0. |
-| Acquisition | **Sub Length (seconds)**, **Original Exposures**, **Used**, and **Integration Time**, which Astryx works out. |
+| Acquisition | **Sub Length (seconds)**, **Original Exposures**, **Used**, and **Integration Time**, which Astryx works out. In the desktop app also **First sub started** and **Last sub ended** (see [When the Subs Were Taken](#when-the-subs-were-taken)). |
 | Notes | Anything about the night. Notes are kept as plain text; if you write them in Markdown, they render when you paste them into a Markdown document. |
 
 The equipment lists hold what you saved under ⚙ (see [Getting
@@ -150,6 +150,27 @@ Started](getting-started.md)). The condition lists start at **Unknown**:
 | Seeing | Poor, Below Average, Average, Good, Excellent |
 | Transparency | Poor, Below Average, Average, Good, Excellent |
 
+### When the Subs Were Taken
+
+In the desktop app, **First sub started** and **Last sub ended** record
+when the session's subs were taken, as 24-hour times on the location's
+clock. Both are optional; the session's **Asteroids** list needs them.
+
+- The date each time falls on is shown under it. A session's **Date** is the
+  evening the night began, so a time before noon is on the next day: in a
+  session dated December 26, 01:15 is December 27.
+- Once **First sub started** has a time, Astryx fills in **Last sub ended**:
+  the time the **Original Exposures** take, plus 2 minutes for every 30
+  minutes of subs for dithering, autofocus, and the like. For example, 120
+  exposures of 180s from 18:30 end at 00:54.
+- If the night went differently, type the real time over it. Astryx then
+  leaves it alone; empty the box to have it worked out again at the next
+  change.
+- **Last sub ended** must be after **First sub started**, and before noon the
+  next day.
+
+A new session starts with both empty.
+
 ### Asteroids in a Session
 
 Click **Asteroids** in a session's row to list the asteroids that were in
@@ -159,10 +180,11 @@ telescope, sensor, location, date, and sub length, and it's in the desktop
 app only.
 
 1. With several targets in the project, choose the **Target**.
-2. Set **First sub started** and **Last sub ended**, as 24-hour times. The
-   log doesn't keep these, so they start as a guess: dusk, and the time the
-   Original Exposures take from then. The closer they are to the truth, the better the
-   positions.
+2. Check the times shown: the session's **First sub started** and **Last sub
+   ended** (see [When the Subs Were Taken](#when-the-subs-were-taken)). The
+   closer they are to the truth, the better the positions. A session without
+   them can't be checked: click **Edit session…** to enter them, save, and
+   click **Asteroids** again.
 3. Click **Check for asteroids**. The list, the **Magnitude limit**, and the
    orbits work as they do in the Sequence Planner. **In frame** uses the
    session's **Rotation (°)**. Without one it shows "—", and the list is
@@ -171,7 +193,7 @@ app only.
 Click an asteroid's name to see its track in the Viewfinder, which switches to
 the session's telescope and sensor and is turned to its Rotation. **Make
 current target** beside the name follows the asteroid itself through the
-nights instead. The times aren't saved with the session.
+nights instead.
 
 For an HDR set logged as several sessions, check the one with the longest
 subs: it shows the faintest asteroids.

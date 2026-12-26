@@ -443,8 +443,9 @@ pub(crate) mod sql {
                  (id, project_id, date, location, telescope, sensor, filter,
                   rotation, temp_setpoint, bin, gain, offset, moon_illumination,
                   moon_set, moon_rise, angle_from_moon, clouds, smoke, seeing, transparency,
-                  sub_length, num_exposures, used_exposures, notes, created)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)",
+                  sub_length, num_exposures, used_exposures, notes, created,
+                  first_sub_start, last_sub_end)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27)",
             rusqlite::params![
                 session["id"].as_i64().ok_or("missing id")?,
                 session["projectId"].as_i64().ok_or("missing projectId")?,
@@ -471,6 +472,8 @@ pub(crate) mod sql {
                 session["usedExposures"].as_i64(),
                 session["notes"].as_str().unwrap_or(""),
                 session["created"].as_str().ok_or("missing created")?,
+                session["firstSubStart"].as_str(),
+                session["lastSubEnd"].as_str(),
             ],
         )
         .map(|_| ())
@@ -787,6 +790,7 @@ mod tests {
                 "moonIllumination": 0.0, "moonSet": null, "moonRise": null, "angleFromMoon": 0.0,
                 "clouds": null, "smoke": null, "seeing": null, "transparency": null,
                 "subLength": 300.0, "numExposures": 10, "usedExposures": 0, "notes": "", "created": date,
+                "firstSubStart": "21:30", "lastSubEnd": "22:24",
             })).unwrap();
         }
         delete_project(&conn, project_ids[1]).unwrap();

@@ -238,6 +238,12 @@ CREATE TABLE IF NOT EXISTS imaging_sessions (
     created             TEXT NOT NULL
 );";
 
+// When a session's subs were taken (Issue #538): HH:MM on the location's
+// clock, as moon_set is. NULL when not given.
+pub const ADD_IMAGING_SESSIONS_SUB_TIMES: &str = "
+ALTER TABLE imaging_sessions ADD COLUMN first_sub_start TEXT;
+ALTER TABLE imaging_sessions ADD COLUMN last_sub_end TEXT;";
+
 pub const CREATE_IMAGING_SESSIONS_IDX_PROJECT: &str = "
 CREATE INDEX IF NOT EXISTS idx_sessions_project_id ON imaging_sessions(project_id);";
 

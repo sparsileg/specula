@@ -2,9 +2,9 @@
  * session-asteroids-view.js
  * An imaging session's Asteroids dialog (Issue #531): the asteroids that
  * were in the field, with the session's own telescope, sensor, location and
- * sub length, between the times typed (see asteroid-check-view.js). The web
- * app shows a note. A session's choices and last check are kept until
- * another session's dialog opens.
+ * sub length, between its First sub started and Last sub ended (Issue #538;
+ * see asteroid-check-view.js). The web app shows a note. A session's choices
+ * and last check are kept until another session's dialog opens.
  */
 
 const SessionAsteroids = {
@@ -14,8 +14,6 @@ const SessionAsteroids = {
     session: null,
     _targets: [],           // the project's, to choose from: { name, ra, dec, body }
     _targetName: null,
-    _night: null,           // the session's darkness: { duskJD, dawnJD }
-    _times: null,           // { start, end } as HH:MM
 
     /**
      * Open the dialog for a session
@@ -36,27 +34,16 @@ const SessionAsteroids = {
         await MinorPlanetOrbits.refresh(records);
         if (!this._element('report')) return;
 
-        if (session.id !== this.session?.id) Object.assign(this, { typedLimit: null, _targetName: null, _times: null });
+        if (session.id !== this.session?.id) Object.assign(this, { typedLimit: null, _targetName: null });
         this.session = session;
         this._targets = records.flatMap(record => {
             const position = MinorPlanetOrbits.positionOf(record, location);
             return position ? [{ name: record.object, ...position, body: hasFixedPosition(record) ? null : record }] : [];
         });
         if (!this._targets.some(t => t.name === this._targetName)) this._targetName = this._targets[0]?.name ?? null;
-        this._night = location ? SeqPlanCalculations.calculateSessionTiming(session.date, location) : null;
-        this._times ??= this._night && this._defaultTimes(session, location);
         this._wireChoices();
         this._wire();
         this._choicesChanged();
-    },
-
-    /** Dusk, and the time the session's exposures take from it, to dawn at most */
-    _defaultTimes({ numExposures, subLength }, location) {
-        const { duskJD, dawnJD } = this._night;
-        const takenDays = numExposures * subLength / 86400;
-        const endJD = takenDays > 0 ? Math.min(duskJD + takenDays, dawnJD) : dawnJD;
-        const time = jd => TimeUtils.formatLocalTime(jdToDate(jd), location);
-        return { start: time(duskJD), end: time(endJD) };
     },
 
     _wireChoices() {
@@ -79,31 +66,13 @@ const SessionAsteroids = {
                 this._choicesChanged();
             }
         });
-        for (const which of ['start', 'end']) {
-            const input = this._element(which);
-            input.value = this._times?.[which] ?? '';
-            TimeInput.attach(input);
-            input.addEventListener('input', () => {
-                this._times = { ...this._times, [which]: TimeInput.value(input) };
-                this._choicesChanged();
-            });
-        }
+        this._element('edit').addEventListener('click', () => ImagingLogView.showSessionModal(this.session.id));
     },
 
     /** A check of other choices goes */
     _choicesChanged() {
         if (this.report && this.report.key !== this._key()) this.report = null;
         this.render();
-    },
-
-    /** The times typed as { startJD, endJD }, or null when they aren't a stretch of the night */
-    _stretch(location) {
-        if (!this._night || !this._times?.start || !this._times.end) return null;
-        // As a planned start may be before dusk, the last sub may be after dawn
-        const latestJD = this._night.dawnJD + APP_CONFIG.SEQ_PLAN_MAX_EARLY_START_MINUTES / 1440;
-        const [startJD, endJD] = [this._times.start, this._times.end].map(time =>
-            SeqPlanCalculations.resolveCustomStartJD(time, this._night.duskJD, latestJD, location));
-        return startJD !== null && endJD > startJD ? { startJD, endJD } : null;
     },
 
     /** What's missing for a check, in words, or null */
@@ -116,10 +85,8 @@ const SessionAsteroids = {
         }
         if (!(session.subLength > 0)) return 'The check needs the session\'s sub length.';
         if (!this._targetName) return 'None of the project\'s targets has a known position.';
-        if (!this._night) return 'The sun didn\'t set that night.';
-        if (!this._stretch(location)) {
-            const [from, to] = [this._night.duskJD, this._night.dawnJD].map(jd => TimeUtils.formatLocalTime(jdToDate(jd), location));
-            return `Type when the first sub started and the last one ended, as 24-hour times. That night was dark from ${from} to ${to}.`;
+        if (!ImagingLogManager.sessionStretch(session, location)) {
+            return 'The check needs to know when the subs were taken. Enter First sub started and Last sub ended in the session.';
         }
         return null;
     },
@@ -129,12 +96,21 @@ const SessionAsteroids = {
         return this.session.rotation ?? null;
     },
 
+    /** The session's times in words, with their dates; '' without both */
+    _timesText() {
+        const { date, firstSubStart, lastSubEnd } = this.session;
+        if (!firstSubStart || !lastSubEnd) return '';
+        const [start, end] = [firstSubStart, lastSubEnd].map(time =>
+            `${time} on ${TimeUtils.formatDisplayDate(ImagingLogManager.sessionTimeDate(date, time))}`);
+        return `First sub started ${start}; last sub ended ${end}.`;
+    },
+
     /** The chosen target between the times; null when something is missing */
     _request() {
         const { session } = this;
         if (this._missing()) return null;
         const location = DataManager.getLocation(session.location);
-        const { startJD, endJD } = this._stretch(location);
+        const { startJD, endJD } = ImagingLogManager.sessionStretch(session, location);
         return {
             equipment: this._equipmentNamed(session.telescope, session.sensor),
             location,
@@ -166,7 +142,12 @@ const SessionAsteroids = {
 
     render() {
         const missing = this._element('missing');
-        if (missing) missing.textContent = this._missing() ?? '';
+        if (missing) {
+            const problem = this._missing();
+            missing.textContent = problem ?? '';
+            this._element('times').textContent = this._timesText();
+            this._element('edit').hidden = !problem;
+        }
         AsteroidCheck.render.call(this);
     },
 };
